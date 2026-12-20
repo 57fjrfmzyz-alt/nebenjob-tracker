@@ -1,0 +1,9 @@
+# Lokale Einstellungen für Claude, nicht veröffentlichen
+.claude/
+
+# macOS
+.DS_Store
+
+# Exportierte persönliche Daten aus der App
+nebenjob-tracker-*.json
+*.backup.json

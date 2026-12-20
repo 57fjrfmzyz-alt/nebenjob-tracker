@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tests: Nebenjob-Tracker</title>
+</head>
+<body>
+<h1>Tests</h1>
+<pre id="out"></pre>
+<script src="calc.js"></script>
+<script>
+const fails = [];
+let count = 0;
+function check(name, cond) { count++; if (!cond) fails.push(name); }
+
+const e = (date, platform, hours, usd) => ({ date, platform, hours, usd });
+const list = [
+  e('2026-11-30', 'Upwork', 2, 40),
+  e('2026-12-01', 'upwork ', 3, 30),
+  e('2026-12-31', 'Fiverr', 1.5, 0),
+  e('2027-01-01', 'Fiverr', 0.5, 10),
+];
+
+// Monatsgrenzen
+check('30.11. gehört zu November', inMonth(list, '2026-11').length === 1);
+check('1.12. und 31.12. gehören zu Dezember', inMonth(list, '2026-12').length === 2);
+check('1.1. gehört zum neuen Jahr', inMonth(list, '2027-01').length === 1);
+check('todayLocal nutzt lokale Zeit', todayLocal(new Date(2026, 11, 1, 0, 30)) === '2026-12-01');
+
+check('Monat vor: Dezember → Januar', shiftMonth('2026-12', 1) === '2027-01');
+check('Monat zurück: Januar → Dezember', shiftMonth('2027-01', -1) === '2026-12');
+
+// Umrechnung
+check('40 $ × 0,92 = 36,80 €', toEur(40, 0.92) === 36.8);
+check('Fließkomma 0,1 + 0,2 auf Cent', toEur(0.1 + 0.2, 1) === 0.3);
+check('Leere Liste ergibt 0 €', toEur(sumUsd([]), 0.92) === 0);
+
+// Fortschritt
+check('Leere Liste: 0 %, nicht NaN', progress(0, 20) === 0);
+check('Genau 100 %', progress(20, 20) === 100);
+check('Über dem Ziel gedeckelt', progress(450, 300) === 100);
+check('Rundung: 19,996 € zählt als 20 €', progress(toEur(19.996, 1), 20) === 100);
+
+// Stundenlohn
+const stats = platformStats(list);
+const up = stats.find(s => s.name === 'Upwork');
+const fv = stats.find(s => s.name === 'Fiverr');
+check('Groß-/Kleinschreibung zusammengefasst', stats.length === 2);
+check('Erste Schreibweise gewinnt', !!up);
+check('Ø = Summe ÷ Summe (70 $ / 5 h = 14)', up && up.usdPerHour === 14);
+check('usd 0 ist erlaubt (10 $ / 2 h = 5)', fv && fv.usdPerHour === 5);
+check('0 Stunden: keine Division durch null', platformStats([e('2026-12-01', 'X', 0, 5)])[0].usdPerHour === 0);
+
+// Import
+const fails_ = msg => { try { parseBackup(msg); return false; } catch { return true; } };
+const good = parseBackup(JSON.stringify({ rate: 0.9, entries: [{ id: 'a', date: '2026-12-01', platform: ' Upwork ', hours: 2, usd: 30, extra: 1 }] }));
+check('Import: gültige Datei', good.rate === 0.9 && good.entries.length === 1);
+check('Import: Plattform getrimmt, fremde Felder weg', good.entries[0].platform === 'Upwork' && !('extra' in good.entries[0]));
+check('Import: leere Liste erlaubt', parseBackup('{"rate":1,"entries":[]}').entries.length === 0);
+check('Import: kein JSON abgelehnt', fails_('kaputt'));
+check('Import: fehlende Liste abgelehnt', fails_('{"rate":1}'));
+check('Import: Kurs 0 abgelehnt', fails_('{"rate":0,"entries":[]}'));
+check('Import: Stunden als Text abgelehnt', fails_('{"rate":1,"entries":[{"date":"2026-12-01","platform":"X","hours":"2","usd":1}]}'));
+check('Import: falsches Datum abgelehnt', fails_('{"rate":1,"entries":[{"date":"1.12.2026","platform":"X","hours":2,"usd":1}]}'));
+check('Import: fehlende id wird erzeugt', parseBackup('{"rate":1,"entries":[{"date":"2026-12-01","platform":"X","hours":2,"usd":1}]}').entries[0].id.length > 0);
+check('Import: doppelte ids werden neu vergeben', new Set(parseBackup('{"rate":1,"entries":[{"id":"x","date":"2026-12-01","platform":"X","hours":2,"usd":1},{"id":"x","date":"2026-12-02","platform":"X","hours":2,"usd":1}]}').entries.map(e => e.id)).size === 2);
+
+// Export → Import ergibt dieselben Daten
+const original = { rate: 0.93, entries: [
+  { id: 'a', date: '2026-12-01', platform: 'Upwork', hours: 2.5, usd: 40.1 },
+  { id: 'b', date: '2027-01-02', platform: 'Fiverr', hours: 1, usd: 0 },
+] };
+const roundTrip = parseBackup(exportJson(original));
+check('Export/Import: Rundlauf ohne Verlust', JSON.stringify(roundTrip) === JSON.stringify(original));
+check('Export: leere Liste bleibt importierbar', parseBackup(exportJson({ rate: 1, entries: [] })).entries.length === 0);
+check('Export: nur Kurs und Einträge', Object.keys(JSON.parse(exportJson({ ...original, extra: 1 }))).join() === 'rate,entries');
+
+// Feiern pro Ziel und Monat nur einmal
+check('Feiern: 25 € → nur Ziel 20', goalsToCelebrate([], '2026-12', 25, [20, 300]).join() === '20');
+check('Feiern: 300 € → beide Ziele', goalsToCelebrate([], '2026-12', 300, [20, 300]).join() === '20,300');
+check('Feiern: schon gefeiert → nichts', goalsToCelebrate(['2026-12:20'], '2026-12', 25, [20, 300]).length === 0);
+check('Feiern: neuer Monat → wieder', goalsToCelebrate(['2026-12:20'], '2027-01', 25, [20, 300]).join() === '20');
+check('Feiern: unter dem Ziel → nichts', goalsToCelebrate([], '2026-12', 19.99, [20, 300]).length === 0);
+
+document.getElementById('out').textContent = fails.length
+  ? `${fails.length} von ${count} fehlgeschlagen:\n- ` + fails.join('\n- ')
+  : `OK (${count} Prüfungen)`;
+document.title = fails.length ? 'FEHLER' : 'OK';
+</script>
+</body>
+</html>

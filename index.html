@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nebenjob">
+<meta name="description" content="Nebenjob-Einnahmen erfassen und Monatsziele im Blick behalten">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Nebenjob-Tracker</title>
+<script>
+// Vor dem ersten Zeichnen, damit nichts aufblitzt. Dunkel ist Standard, Hell nur wenn das System hell ist.
+let themeChoice = 'auto';
+try { themeChoice = localStorage.getItem('nebenjob-tracker-theme') || 'auto'; } catch {}
+function applyTheme(choice) {
+  const dark = choice === 'dark' || (choice !== 'light' && !matchMedia('(prefers-color-scheme: light)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#ffffff';
+}
+applyTheme(themeChoice);
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<div class="app">
+  <header class="top">
+    <div class="month-nav">
+      <button type="button" class="icon-btn" id="prev-month" aria-label="Vorheriger Monat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <h1 id="month-title" aria-live="polite"></h1>
+      <button type="button" class="icon-btn" id="next-month" aria-label="Nächster Monat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+    <details class="settings" id="settings">
+      <summary title="Einstellungen">
+        <span id="rate-summary"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>
+      </summary>
+      <div class="popover">
+        <label class="field-label" for="rate">Wechselkurs</label>
+        <div class="rate-row">1 $ = <input id="rate" type="number" step="any" min="0" inputmode="decimal"> €</div>
+        <p id="rate-error" class="error" role="alert"></p>
+
+        <fieldset class="theme">
+          <legend class="field-label">Darstellung</legend>
+          <div class="segments">
+            <label><input type="radio" name="theme" value="dark"><span>Dunkel</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Hell</span></label>
+            <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+          </div>
+        </fieldset>
+
+        <div class="data">
+          <p class="field-label">Daten</p>
+          <div class="data-actions">
+            <button type="button" class="secondary" id="export">Exportieren</button>
+            <button type="button" class="secondary" id="import">Importieren</button>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+          </div>
+          <p id="data-msg" class="data-msg" role="status"></p>
+        </div>
+        <p class="note">Alle €-Werte nutzen diesen Kurs. Die Daten liegen nur auf diesem Gerät. Sichere sie ab und zu per Export, so überträgst du sie auch zwischen iPhone und Mac.</p>
+      </div>
+    </details>
+  </header>
+
+  <p id="warning" class="warning" role="alert" hidden></p>
+
+  <main>
+    <section class="meter" id="meter" aria-label="Monatsziele">
+      <p class="caption">Eingenommen</p>
+      <p class="total"><span id="total" data-value="0">0,00</span><span class="unit">€</span></p>
+      <p class="caption meta" id="total-meta"></p>
+
+      <div class="goal" id="g20">
+        <div class="goal-head">
+          <span class="goal-name">Ziel 20 €</span>
+          <span class="rest" id="r20"></span>
+        </div>
+        <div class="bar" id="b20" role="progressbar" aria-label="Fortschritt zum Ziel 20 €" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="bar-clip"><div class="fill"></div></div>
+          <div class="tip"></div>
+        </div>
+        <div class="ticks" aria-hidden="true"></div>
+      </div>
+
+      <div class="goal" id="g300">
+        <div class="goal-head">
+          <span class="goal-name">Ziel 300 €</span>
+          <span class="rest" id="r300"></span>
+        </div>
+        <div class="bar" id="b300" role="progressbar" aria-label="Fortschritt zum Ziel 300 €" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="bar-clip"><div class="fill"></div></div>
+          <div class="tip"></div>
+        </div>
+        <div class="ticks" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <form id="entry-form" class="entry" novalidate aria-labelledby="sheet-title">
+      <div class="sheet-head">
+        <h2 id="sheet-title">Neuer Eintrag</h2>
+        <button type="button" class="icon-btn" id="close-sheet" aria-label="Schließen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <label class="f-date"><span>Datum</span><input id="date" type="date" required></label>
+      <label class="f-platform"><span>Plattform</span><input id="platform" list="platforms" required autocomplete="off" autocapitalize="words"></label>
+      <datalist id="platforms"></datalist>
+      <label class="f-hours"><span>Stunden</span><input id="hours" type="number" step="any" min="0" inputmode="decimal" required></label>
+      <label class="f-usd"><span>Betrag $</span><input id="usd" type="number" step="any" min="0" inputmode="decimal" required></label>
+      <button type="submit" class="primary">Hinzufügen</button>
+      <p id="form-error" class="error" role="alert"></p>
+    </form>
+
+    <section class="block" id="entries" aria-labelledby="entries-title">
+      <h2 id="entries-title">Einträge</h2>
+      <p id="list-empty" class="empty">Noch keine Einträge in diesem Monat</p>
+      <div class="row rows-head" id="list-head" aria-hidden="true">
+        <span>Datum</span><span>Plattform</span><span class="num hide-sm">Std.</span><span class="num hide-sm">$</span><span class="num">€</span><span></span>
+      </div>
+      <ul class="rows" id="list"></ul>
+    </section>
+
+    <section class="block" aria-labelledby="stats-title">
+      <h2 id="stats-title">Ø Stundenlohn <span class="h-meta">alle Monate</span></h2>
+      <p id="stats-empty" class="empty">Noch keine Plattformen</p>
+      <table id="stats-table">
+        <thead><tr><th>Plattform</th><th class="num">Std.</th><th class="num hide-sm">Summe $</th><th class="num">$/h</th><th class="num">€/h</th></tr></thead>
+        <tbody id="stats"></tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
+<button type="button" class="fab" id="open-sheet">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  Eintrag
+</button>
+<div class="backdrop" id="backdrop"></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="check" d="M20 6 9 17l-5-5"/></svg>
+  <div><p class="toast-title" id="toast-title"></p><p class="toast-sub" id="toast-sub"></p></div>
+</div>
+<div class="burst" id="burst" aria-hidden="true"></div>
+
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
