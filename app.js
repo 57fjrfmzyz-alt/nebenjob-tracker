@@ -561,6 +561,16 @@ const isSheet = () => matchMedia('(max-width: 640px)').matches;
 /* ---------- Drehräder für Stunden und Betrag ---------- */
 
 const ITEM = 44; // Zeilenhöhe im Drehrad, wie in style.css
+
+// Haptik: Android kann vibrieren; Safari auf dem iPhone (ab iOS 18) gibt beim Umschalten eines Schalter-Feldes ein kurzes Tick.
+const tickLabel = document.createElement('label');
+tickLabel.hidden = true;
+tickLabel.innerHTML = '<input type="checkbox" switch>'; // statisches Markup
+document.body.append(tickLabel);
+function tick() {
+  if (navigator.vibrate) navigator.vibrate(8);
+  else tickLabel.click();
+}
 const range = (from, to, step) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => +(from + i * step).toFixed(2));
 const HOURS = [...range(0.5, 12, 0.5), ...range(13, 24, 1)];
 const DOLLARS = [...range(1, 50, 1), ...range(55, 200, 5), ...range(210, 500, 10), ...range(525, 1000, 25), ...range(1050, 3000, 50)];
@@ -570,10 +580,15 @@ function makeWheel(input, base) {
   const wheel = field.querySelector('.wheel');
   let values = base;
   let raf = 0;
+  let shown = -1;
+  let quiet = false;
   const index = () => Math.max(0, Math.min(values.length - 1, Math.round(wheel.scrollTop / ITEM)));
   const mark = () => {
     raf = 0;
     const i = index();
+    if (i !== shown && shown >= 0 && !quiet) tick();
+    shown = i;
+    quiet = false;
     input.value = values[i];
     wheel.querySelector('.sel')?.classList.remove('sel');
     wheel.children[i]?.classList.add('sel');
@@ -582,7 +597,9 @@ function makeWheel(input, base) {
   const set = v => {
     values = !(v >= 0) || base.includes(v) ? base : [...base, v].sort((a, b) => a - b);
     wheel.replaceChildren(...values.map(x => Object.assign(document.createElement('div'), { className: 'wheel-item', textContent: num.format(x) })));
+    quiet = true;
     wheel.scrollTop = Math.max(0, values.indexOf(v)) * ITEM;
+    shown = -1;
     mark();
   };
   wheel.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(mark); }, { passive: true });

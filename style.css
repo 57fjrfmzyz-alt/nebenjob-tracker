@@ -76,15 +76,6 @@ body {
   -webkit-tap-highlight-color: transparent;
   transition: background-color .3s var(--ease), color .3s var(--ease);
 }
-/* Im hellen Modus bleibt die iOS-Statusleiste lesbar: weiße Schrift auf schwarzem Streifen. */
-[data-theme="light"] body::before {
-  content: "";
-  position: fixed;
-  inset: 0 0 auto;
-  height: var(--safe-top);
-  background: #000;
-  z-index: 50;
-}
 h1, h2, p { margin: 0; }
 button { font: inherit; color: inherit; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -358,7 +349,8 @@ h1 {
 }
 .entry label, .entry .field { display: grid; gap: 4px; min-width: 0; }
 .entry label span, .field > label { padding-left: 2px; font-size: 12px; color: var(--muted); }
-.wheel, .chips, .wheel-hint { display: none; }
+.wheel, .chips, .wheel-hint, .wheel-unit { display: none; }
+.picker { display: contents; }
 .entry .error { grid-column: 1 / -1; }
 .sheet-head { display: none; }
 
@@ -634,6 +626,27 @@ th.num { text-align: right; }
     transition: transform .4s var(--ease), visibility 0s linear .4s;
   }
   .entry.open { transform: none; visibility: visible; transition: transform .4s var(--ease); }
+  .entry { overflow-x: clip; padding-top: 20px; }
+  .entry::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background: var(--line-strong);
+  }
+  .entry input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    line-height: 48px;
+    text-align: left;
+  }
+  .entry input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
   .sheet-head { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; }
   .sheet-head h2 { margin: 0; font-size: 17px; }
   .f-platform, .f-date { grid-column: 1 / -1; }
@@ -661,28 +674,43 @@ th.num { text-align: right; }
   .chip:active { transform: scale(.95); }
   .chip.on { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 
-  /* Drehrad: natives Scrollen mit Einrasten, die Mitte ist der gewählte Wert */
-  .wheel-wrap { position: relative; height: 132px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .wheel-wrap::before {
+  /* Drehrad wie bei iOS: ein Feld, ein gemeinsames Auswahlband, nur senkrecht drehbar */
+  .picker {
+    position: relative;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    padding: 12px 8px 8px;
+    background: var(--raised);
+    border-radius: 16px;
+  }
+  .picker::before {
     content: "";
     position: absolute;
-    inset: 44px 6px;
+    left: 8px;
+    right: 8px;
+    bottom: 52px; /* Mitte des Rads: 8px Rand + 44px Zeile */
+    height: 44px;
     background: var(--card);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
+    border-radius: 10px;
     pointer-events: none;
   }
+  .picker .field { gap: 0; }
+  .picker .field > label { padding: 0; text-align: center; }
+  .wheel-wrap { position: relative; height: 132px; overflow: hidden; }
   .wheel {
     display: block;
     position: absolute;
     inset: 0;
     padding: 44px 0;
+    overflow-x: hidden;
     overflow-y: auto;
+    touch-action: pan-y;
     scroll-snap-type: y mandatory;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent);
-    mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent);
+    -webkit-mask-image: linear-gradient(transparent, #000 36%, #000 64%, transparent);
+    mask-image: linear-gradient(transparent, #000 36%, #000 64%, transparent);
   }
   .wheel::-webkit-scrollbar { display: none; }
   .wheel-item {
@@ -690,30 +718,41 @@ th.num { text-align: right; }
     place-items: center;
     height: 44px;
     scroll-snap-align: center;
-    font: 20px var(--mono);
+    scroll-snap-stop: normal;
+    font: 22px var(--mono);
     font-variant-numeric: tabular-nums;
     color: var(--muted);
-    transition: color .15s var(--ease), transform .15s var(--ease);
+    transition: color .15s var(--ease);
     cursor: pointer;
   }
-  .wheel-item.sel { color: var(--text); transform: scale(1.12); }
+  .wheel-item.sel { color: var(--text); }
+  .wheel-unit {
+    display: block;
+    position: absolute;
+    top: 44px;
+    right: 14px;
+    line-height: 44px;
+    font-size: 14px;
+    color: var(--text-2);
+    pointer-events: none;
+  }
   .entry .wheel-wrap input {
     position: absolute;
-    inset: 44px 6px;
+    inset: 44px 4px;
     z-index: 2;
     width: auto;
     height: 44px;
     padding: 0;
-    font: 20px var(--mono);
+    font: 22px var(--mono);
     text-align: center;
     background: var(--card);
     border: 1px solid var(--text);
-    border-radius: 8px;
+    border-radius: 10px;
     opacity: 0;
     pointer-events: none;
   }
   .field.editing input { opacity: 1; pointer-events: auto; }
-  .field.editing .wheel { visibility: hidden; }
+  .field.editing .wheel, .field.editing .wheel-unit { visibility: hidden; }
   .wheel-hint { display: block; grid-column: 1 / -1; margin: -4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 
   .backdrop {
