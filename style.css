@@ -328,9 +328,21 @@ h1 {
 /* Kleine Erfolgsmomente */
 .total { transform-origin: left center; }
 .total.pop { animation: pop-num .8s var(--ease); }
-@keyframes pop-num { 30% { transform: scale(1.06); text-shadow: 0 0 28px rgba(92, 242, 160, .6); } }
-.meter.glow { animation: meter-glow 1.8s var(--ease); }
-@keyframes meter-glow { 20% { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 56px rgba(92, 242, 160, .25); } }
+@keyframes pop-num { 30% { transform: scale(1.06); color: var(--accent); } }
+/* Leuchten über eine eigene Ebene, die nur die Deckkraft ändert: ruckelt nicht auf dem Handy */
+.meter { position: relative; }
+.meter::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--accent);
+  border-radius: inherit;
+  box-shadow: 0 0 56px rgba(92, 242, 160, .25);
+  opacity: 0;
+  pointer-events: none;
+}
+.meter.glow::after { animation: glow-fade 1.8s var(--ease); }
+@keyframes glow-fade { 20% { opacity: 1; } }
 
 /* Formular */
 .entry {
@@ -344,8 +356,9 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 16px;
 }
-.entry label { display: grid; gap: 4px; min-width: 0; }
-.entry label span { padding-left: 2px; font-size: 12px; color: var(--muted); }
+.entry label, .entry .field { display: grid; gap: 4px; min-width: 0; }
+.entry label span, .field > label { padding-left: 2px; font-size: 12px; color: var(--muted); }
+.wheel, .chips, .wheel-hint { display: none; }
 .entry .error { grid-column: 1 / -1; }
 .sheet-head { display: none; }
 
@@ -623,8 +636,85 @@ th.num { text-align: right; }
   .entry.open { transform: none; visibility: visible; transition: transform .4s var(--ease); }
   .sheet-head { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; }
   .sheet-head h2 { margin: 0; font-size: 17px; }
-  .f-platform { grid-column: 1 / -1; }
+  .f-platform, .f-date { grid-column: 1 / -1; }
   .entry .primary { grid-column: 1 / -1; height: 52px; font-size: 16px; }
+  /* Über der Tastatur bleiben: --kb ist die Höhe, die die Tastatur verdeckt */
+  .entry.open { transform: translateY(calc(-1 * var(--kb, 0px))); }
+  html.sheet-open, html.sheet-open body { overflow: hidden; }
+
+  #sheet-title:focus { outline: none; }
+  .chips { display: flex; grid-column: 1 / -1; gap: 8px; margin-top: -4px; overflow-x: auto; scrollbar-width: none; }
+  .chips:empty { display: none; }
+  .chip {
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--text-2);
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    cursor: pointer;
+    transition: color .15s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease);
+  }
+  .chip:active { transform: scale(.95); }
+  .chip.on { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
+
+  /* Drehrad: natives Scrollen mit Einrasten, die Mitte ist der gewählte Wert */
+  .wheel-wrap { position: relative; height: 132px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .wheel-wrap::before {
+    content: "";
+    position: absolute;
+    inset: 44px 6px;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    pointer-events: none;
+  }
+  .wheel {
+    display: block;
+    position: absolute;
+    inset: 0;
+    padding: 44px 0;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent);
+    mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent);
+  }
+  .wheel::-webkit-scrollbar { display: none; }
+  .wheel-item {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    scroll-snap-align: center;
+    font: 20px var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    transition: color .15s var(--ease), transform .15s var(--ease);
+    cursor: pointer;
+  }
+  .wheel-item.sel { color: var(--text); transform: scale(1.12); }
+  .entry .wheel-wrap input {
+    position: absolute;
+    inset: 44px 6px;
+    z-index: 2;
+    width: auto;
+    height: 44px;
+    padding: 0;
+    font: 20px var(--mono);
+    text-align: center;
+    background: var(--card);
+    border: 1px solid var(--text);
+    border-radius: 8px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .field.editing input { opacity: 1; pointer-events: auto; }
+  .field.editing .wheel { visibility: hidden; }
+  .wheel-hint { display: block; grid-column: 1 / -1; margin: -4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 
   .backdrop {
     display: block;

@@ -117,7 +117,7 @@ function restart(el, cls, ...remove) {
 const fx = $('fx');
 const ctx = fx.getContext('2d');
 const rand = (a, b) => a + Math.random() * (b - a);
-const MAX_PARTICLES = 900;
+const MAX_PARTICLES = matchMedia('(max-width: 640px)').matches ? 550 : 900;
 let parts = [];
 let spawners = [];
 let running = false;
@@ -125,6 +125,7 @@ let lastFrame = 0;
 let W = innerWidth;
 let H = innerHeight;
 let dpr = 1;
+let palette = null;
 
 function colors() {
   const css = getComputedStyle(document.documentElement);
@@ -134,6 +135,7 @@ function colors() {
 }
 
 function startFx() {
+  palette = colors(); // getComputedStyle nur einmal, nicht in jedem Bild
   if (running) return;
   dpr = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth;
@@ -190,7 +192,7 @@ function rain(ms, perFrame) {
 function frame(now) {
   const dt = Math.min(3, (now - lastFrame) / 16.667); // gleiche Geschwindigkeit bei 60 und 120 Hz
   lastFrame = now;
-  const { list } = colors();
+  const { list } = palette;
   for (const s of spawners) {
     s.carry += s.perFrame * dt;
     for (; s.carry >= 1; s.carry--) paper(rand(0, W), -20, rand(-1, 1), rand(1, 4), list[Math.floor(rand(0, list.length))], Math.random() < .2 ? 'ribbon' : 'paper');
@@ -556,17 +558,114 @@ function removeEntry(e, li) {
 
 const isSheet = () => matchMedia('(max-width: 640px)').matches;
 
+/* ---------- Drehräder für Stunden und Betrag ---------- */
+
+const ITEM = 44; // Zeilenhöhe im Drehrad, wie in style.css
+const range = (from, to, step) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => +(from + i * step).toFixed(2));
+const HOURS = [...range(0.5, 12, 0.5), ...range(13, 24, 1)];
+const DOLLARS = [...range(1, 50, 1), ...range(55, 200, 5), ...range(210, 500, 10), ...range(525, 1000, 25), ...range(1050, 3000, 50)];
+
+function makeWheel(input, base) {
+  const field = input.closest('.field');
+  const wheel = field.querySelector('.wheel');
+  let values = base;
+  let raf = 0;
+  const index = () => Math.max(0, Math.min(values.length - 1, Math.round(wheel.scrollTop / ITEM)));
+  const mark = () => {
+    raf = 0;
+    const i = index();
+    input.value = values[i];
+    wheel.querySelector('.sel')?.classList.remove('sel');
+    wheel.children[i]?.classList.add('sel');
+  };
+  // Eine eingetippte Zahl, die nicht im Rad steht, wird einsortiert, damit Rad und Feld übereinstimmen.
+  const set = v => {
+    values = !(v >= 0) || base.includes(v) ? base : [...base, v].sort((a, b) => a - b);
+    wheel.replaceChildren(...values.map(x => Object.assign(document.createElement('div'), { className: 'wheel-item', textContent: num.format(x) })));
+    wheel.scrollTop = Math.max(0, values.indexOf(v)) * ITEM;
+    mark();
+  };
+  wheel.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(mark); }, { passive: true });
+  wheel.addEventListener('click', ev => {
+    const i = [...wheel.children].indexOf(ev.target);
+    if (i < 0) return;
+    if (i !== index()) return wheel.scrollTo({ top: i * ITEM, behavior: calm() ? 'auto' : 'smooth' });
+    field.classList.add('editing'); // Tippen auf die Mitte: Zahl mit der Tastatur eingeben
+    input.focus();
+    input.select();
+  });
+  input.addEventListener('blur', () => {
+    if (!field.classList.contains('editing')) return;
+    field.classList.remove('editing');
+    const v = input.valueAsNumber;
+    if (v >= 0) set(+v.toFixed(2));
+  });
+  input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } });
+  return set;
+}
+const setHours = makeWheel($('hours'), HOURS);
+const setUsd = makeWheel($('usd'), DOLLARS);
+
+// Zuletzt genutzte Plattformen als Chips, damit man meist gar nicht tippen muss
+function recentPlatforms() {
+  const seen = new Map();
+  for (const e of [...state.entries].sort((a, b) => b.date.localeCompare(a.date))) {
+    const k = e.platform.toLowerCase();
+    if (!seen.has(k)) seen.set(k, e);
+  }
+  return [...seen.values()].slice(0, 5);
+}
+
+function markChip() {
+  const v = $('platform').value.trim().toLowerCase();
+  for (const c of $('chips').children) c.classList.toggle('on', c.textContent.toLowerCase() === v);
+}
+
+function renderChips() {
+  $('chips').replaceChildren(...recentPlatforms().map(e => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: e.platform });
+    b.onclick = () => {
+      $('platform').value = e.platform;
+      setHours(e.hours); // Stunden und Betrag vom letzten Eintrag dieser Plattform als Startwert
+      setUsd(e.usd);
+      markChip();
+    };
+    return b;
+  }));
+  markChip();
+}
+$('platform').addEventListener('input', markChip);
+
+/* ---------- Eingabeblatt auf dem Handy ---------- */
+
+// Die Tastatur verdeckt den unteren Teil des Bildschirms; das Blatt rückt um genau diese Höhe nach oben.
+const vv = window.visualViewport;
+function fitSheet() {
+  const kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+  $('entry-form').style.setProperty('--kb', `${Math.round(kb)}px`);
+}
+vv?.addEventListener('resize', fitSheet);
+vv?.addEventListener('scroll', fitSheet);
+
 function openSheet() {
+  const last = recentPlatforms()[0];
+  if (!$('platform').value && last) $('platform').value = last.platform;
+  renderChips();
   $('entry-form').classList.add('open');
   $('backdrop').classList.add('show');
-  void $('entry-form').offsetHeight; // sichtbar machen, bevor das Feld den Fokus bekommt
-  $('platform').focus({ preventScroll: true });
+  document.documentElement.classList.add('sheet-open');
+  fitSheet();
+  setHours($('hours').valueAsNumber >= 0 ? $('hours').valueAsNumber : last ? last.hours : 2);
+  setUsd($('usd').valueAsNumber >= 0 ? $('usd').valueAsNumber : last ? last.usd : 20);
+  $('sheet-title').focus({ preventScroll: true }); // kein Eingabefeld, also keine Tastatur
 }
 
 function closeSheet() {
   if (!$('entry-form').classList.contains('open')) return;
+  document.activeElement?.blur();
   $('entry-form').classList.remove('open');
   $('backdrop').classList.remove('show');
+  document.documentElement.classList.remove('sheet-open');
   $('open-sheet').focus({ preventScroll: true });
 }
 
@@ -597,9 +696,11 @@ $('entry-form').addEventListener('submit', ev => {
   month = newMonth; // neuen Eintrag sichtbar machen
   $('hours').value = '';
   $('usd').value = '';
-  if (isSheet()) closeSheet();
-  else $('hours').focus();
-  render({ rows: 'flip', grow: true, celebrateDelay: 700 });
+  if (isSheet()) {
+    closeSheet();
+    scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); // Gesamtbetrag und Balken sehen, bevor gefeiert wird
+  } else $('hours').focus();
+  render({ rows: 'flip', grow: true, celebrateDelay: isSheet() ? 850 : 700 });
 });
 
 $('rate').addEventListener('change', () => {
