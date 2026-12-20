@@ -1,6 +1,6 @@
 // Offline-Modus: alle Dateien liegen im Cache. Antwort kommt sofort aus dem Cache,
 // im Hintergrund wird die neueste Version geholt und beim nächsten Öffnen verwendet.
-const CACHE = 'nebenjob-v1';
+const CACHE = 'nebenjob-v2'; // bei jeder Veröffentlichung erhöhen, damit alle Dateien frisch geladen werden
 const FILES = [
   './',
   'index.html',

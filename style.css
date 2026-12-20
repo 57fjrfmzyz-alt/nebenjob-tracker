@@ -287,6 +287,51 @@ h1 {
   100% { box-shadow: 0 0 0 14px rgba(92, 242, 160, 0); }
 }
 
+.fill, .tip { will-change: transform; }
+.bar.reset .fill, .bar.reset .tip { transition: none; }
+
+/* Weg zum Ultra-Win: Skala 0 bis 1000 € mit allen Etappen */
+.ladder { margin-top: 28px; }
+.ladder-track { position: relative; height: 4px; margin-top: 14px; border-radius: 2px; background: var(--track); }
+.ladder-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.ladder-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--fill);
+  transform: translateX(calc((var(--p, 0) - 100) * 1%));
+  transition: transform 1.1s var(--ease);
+  will-change: transform;
+}
+.mark {
+  position: absolute;
+  top: 50%;
+  left: var(--x);
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1.5px solid var(--line-strong);
+  transition: background-color .4s var(--ease), border-color .4s var(--ease), box-shadow .4s var(--ease);
+}
+.mark.tier-abo { width: 6px; height: 6px; margin: -3px 0 0 -3px; }
+.mark.tier-big { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-width: 2px; }
+.mark.tier-ultra { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-width: 2px; border-radius: 3px; rotate: 45deg; }
+.mark.on { background: var(--accent); border-color: var(--accent); box-shadow: var(--accent-glow); }
+.mark.pulse { animation: mark-pulse .9s var(--ease); }
+@keyframes mark-pulse { 35% { scale: 2; } }
+.ladder-labels { position: relative; height: 16px; margin-top: 10px; font: 11px var(--mono); color: var(--muted); }
+.ladder-labels span { position: absolute; left: var(--x); translate: -50% 0; white-space: nowrap; transition: color .4s var(--ease); }
+.ladder-labels span:last-child { translate: -100% 0; }
+.ladder-labels span.on { color: var(--accent); }
+
+/* Kleine Erfolgsmomente */
+.total { transform-origin: left center; }
+.total.pop { animation: pop-num .8s var(--ease); }
+@keyframes pop-num { 30% { transform: scale(1.06); text-shadow: 0 0 28px rgba(92, 242, 160, .6); } }
+.meter.glow { animation: meter-glow 1.8s var(--ease); }
+@keyframes meter-glow { 20% { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 56px rgba(92, 242, 160, .25); } }
+
 /* Formular */
 .entry {
   display: grid;
@@ -448,6 +493,53 @@ th.num { text-align: right; }
 .toast.big .toast-title { font-size: 20px; }
 .toast.big svg { width: 30px; height: 30px; }
 
+/* Ultra-Win bei 1000 € */
+.ultra {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  display: grid;
+  place-items: center;
+  padding: calc(24px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
+  color: #fff;
+  text-align: center;
+  background: radial-gradient(circle at 50% 45%, rgba(20, 60, 40, .9), rgba(0, 0, 0, .94) 62%);
+  animation: fade-in .5s var(--ease);
+}
+.ultra.out { animation: fade-out .35s var(--ease) forwards; }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+.ultra-content { position: relative; animation: ultra-zoom .9s cubic-bezier(.2, 1.25, .3, 1) both .1s; }
+@keyframes ultra-zoom { from { opacity: 0; transform: scale(.6); } }
+.ultra-kicker { font: 500 16px var(--mono); letter-spacing: .08em; color: #5cf2a0; }
+.ultra-amount {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0;
+  font: 500 120px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.04em;
+  text-shadow: 0 0 32px rgba(92, 242, 160, .6), 0 0 96px rgba(92, 242, 160, .3);
+}
+.ultra-amount .unit { font-size: 48px; letter-spacing: 0; color: rgba(255, 255, 255, .6); text-shadow: none; }
+.ultra-sub { font-size: 15px; color: rgba(255, 255, 255, .72); }
+.ultra-close { margin-top: 36px; min-width: 176px; height: 48px; color: #000; background: #fff; }
+.ultra-rings { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.ultra-rings i {
+  position: absolute;
+  width: 44vmin;
+  height: 44vmin;
+  border-radius: 50%;
+  border: 2px solid rgba(92, 242, 160, .7);
+  opacity: 0;
+  animation: ring 2.4s var(--ease) 3;
+}
+.ultra-rings i:nth-child(2) { animation-delay: .5s; }
+.ultra-rings i:nth-child(3) { animation-delay: 1s; }
+@keyframes ring { 0% { opacity: .9; transform: scale(.2); } 100% { opacity: 0; transform: scale(2.8); } }
+
 /* Nur auf dem Handy */
 .fab, .backdrop { display: none; }
 
@@ -461,6 +553,9 @@ th.num { text-align: right; }
   .goal { margin-top: 24px; }
   .bar { height: 10px; border-radius: 5px; }
   .hide-sm { display: none; }
+  .ultra-amount { font-size: 76px; }
+  .ultra-amount .unit { font-size: 32px; }
+  .ladder-labels { font-size: 11px; }
   .settings summary { width: 44px; height: 44px; padding: 0; justify-content: center; }
   .settings summary span { display: none; }
   .meter { margin-bottom: 32px; }

@@ -1,7 +1,6 @@
 const KEY = 'nebenjob-tracker';
 const BACKUP = KEY + '-backup';
 const CELEBRATED_KEY = KEY + '-celebrated';
-const GOALS = [20, 300];
 const EASE = 'cubic-bezier(.22, 1, .36, 1)';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const calm = () => reduceMotion.matches;
@@ -69,15 +68,15 @@ function saveCelebrated() {
 
 /* ---------- Animation: Zahlen, Liste ---------- */
 
-function countTo(el, to, format) {
+function countTo(el, to, format, duration = 900) {
   const from = Number(el.dataset.value) || 0;
   el.dataset.value = to;
   cancelAnimationFrame(el.raf);
   if (calm() || from === to) { el.textContent = format(to); return; }
   const start = performance.now();
   const step = now => {
-    const t = Math.min(1, (now - start) / 800);
-    el.textContent = format(from + (to - from) * (1 - (1 - t) ** 3));
+    const t = Math.min(1, (now - start) / duration);
+    el.textContent = format(from + (to - from) * (1 - (1 - t) ** 4));
     if (t < 1) el.raf = requestAnimationFrame(step);
   };
   el.raf = requestAnimationFrame(step);
@@ -94,75 +93,208 @@ function renderRows(list, rows, mode) {
       li.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
         { duration: 450, delay: Math.min(i, 6) * 50, easing: EASE, fill: 'backwards' });
     } else if (top === undefined) {
-      li.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: EASE });
+      li.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 500, easing: EASE });
     } else {
       const dy = top - li.getBoundingClientRect().top;
-      if (dy) li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 400, easing: EASE });
+      if (dy) li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 420, easing: EASE });
     }
   });
 }
 
 function slide(delta) {
   if (calm()) return;
-  for (const el of [$('month-title'), $('meter'), $('entries')]) {
-    el.classList.remove('slide-next', 'slide-prev');
-    void el.offsetWidth; // Animation neu starten
-    el.classList.add(delta > 0 ? 'slide-next' : 'slide-prev');
-  }
+  for (const el of [$('month-title'), $('meter'), $('entries')]) restart(el, delta > 0 ? 'slide-next' : 'slide-prev', 'slide-next', 'slide-prev');
 }
 
-/* ---------- Erfolg ---------- */
+function restart(el, cls, ...remove) {
+  el.classList.remove(cls, ...remove);
+  void el.offsetWidth; // Animation neu starten
+  el.classList.add(cls);
+}
+
+/* ---------- Konfetti und Feuerwerk (Canvas, ohne Bibliothek) ---------- */
 
 const fx = $('fx');
 const ctx = fx.getContext('2d');
-let particles = [];
+const rand = (a, b) => a + Math.random() * (b - a);
+const MAX_PARTICLES = 900;
+let parts = [];
+let spawners = [];
+let running = false;
 let lastFrame = 0;
+let W = innerWidth;
+let H = innerHeight;
+let dpr = 1;
 
-function confetti(x, y, n, { angle = -Math.PI / 2, spread = 1.4, power = 1 } = {}) {
-  if (!particles.length) {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    fx.width = innerWidth * dpr;
-    fx.height = innerHeight * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    lastFrame = performance.now();
-    requestAnimationFrame(tick);
-  }
+function colors() {
   const css = getComputedStyle(document.documentElement);
-  const colors = [css.getPropertyValue('--accent').trim(), css.getPropertyValue('--text').trim(), '#8a8a8a'];
+  const accent = css.getPropertyValue('--accent').trim();
+  const fg = css.getPropertyValue('--text').trim();
+  return { accent, fg, list: [accent, fg, accent, '#8a8a8a', fg] };
+}
+
+function startFx() {
+  if (running) return;
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth;
+  H = innerHeight;
+  fx.width = W * dpr;
+  fx.height = H * dpr;
+  running = true;
+  lastFrame = performance.now();
+  requestAnimationFrame(frame);
+}
+
+function paper(x, y, vx, vy, color, kind) {
+  if (parts.length >= MAX_PARTICLES) return;
+  parts.push({
+    kind, x, y, vx, vy, color,
+    size: rand(6, 10),
+    flip: rand(0, 6.28), flipV: rand(.07, .2),
+    rot: rand(0, 6.28), rotV: rand(-.12, .12),
+    wob: rand(0, 6.28), wobV: rand(.03, .09),
+    life: 0, max: rand(170, 280),
+  });
+}
+
+// Konfetti-Stoß: Papier, Punkte und Luftschlangen in einem Fächer.
+function burst(x, y, n, { angle = -Math.PI / 2, spread = Math.PI * .9, speed = [8, 17] } = {}) {
+  startFx();
+  const { list } = colors();
+  const kinds = ['paper', 'paper', 'paper', 'dot', 'ribbon'];
   for (let i = 0; i < n; i++) {
-    const a = angle + (Math.random() - .5) * spread;
-    const v = (7 + Math.random() * 9) * power;
-    particles.push({
-      x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-      w: 4 + Math.random() * 4, h: 7 + Math.random() * 7,
-      r: Math.random() * 6.3, vr: (Math.random() - .5) * .35,
-      color: colors[i % 3], life: 0, max: 80 + Math.random() * 70,
-    });
+    const a = angle + rand(-spread / 2, spread / 2);
+    const v = rand(...speed);
+    paper(x, y, Math.cos(a) * v, Math.sin(a) * v, list[i % list.length], kinds[i % kinds.length]);
   }
 }
 
-function tick(now) {
-  const dt = Math.min(3, (now - lastFrame) / 16.7); // gleiche Geschwindigkeit bei 60 und 120 Hz
-  lastFrame = now;
-  ctx.clearRect(0, 0, innerWidth, innerHeight);
-  particles = particles.filter(p => p.life < p.max && p.y < innerHeight + 40);
-  for (const p of particles) {
-    p.life += dt;
-    p.vx *= .985 ** dt;
-    p.vy = p.vy * .985 ** dt + .32 * dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.r += p.vr * dt;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, (p.max - p.life) / 25));
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.r);
-    ctx.fillStyle = p.color;
-    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.life * .12 + p.r)));
-    ctx.restore();
+// Feuerwerk: leuchtende Funken mit Schweif und ein kurzer Lichtblitz.
+function firework(x, y, n = 64) {
+  startFx();
+  const { accent, fg } = colors();
+  parts.push({ kind: 'flash', x, y, life: 0, max: 26, color: accent });
+  for (let i = 0; i < n && parts.length < MAX_PARTICLES; i++) {
+    const a = (i / n) * Math.PI * 2 + rand(-.05, .05);
+    const v = rand(2.5, 7.5);
+    parts.push({ kind: 'spark', x, y, px: x, py: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, color: i % 3 ? accent : fg, life: 0, max: rand(55, 95) });
   }
-  if (particles.length) requestAnimationFrame(tick);
-  else ctx.clearRect(0, 0, innerWidth, innerHeight);
+}
+
+// Konfetti-Regen von oben für `ms` Millisekunden.
+function rain(ms, perFrame) {
+  startFx();
+  spawners.push({ until: performance.now() + ms, perFrame, carry: 0 });
+}
+
+function frame(now) {
+  const dt = Math.min(3, (now - lastFrame) / 16.667); // gleiche Geschwindigkeit bei 60 und 120 Hz
+  lastFrame = now;
+  const { list } = colors();
+  for (const s of spawners) {
+    s.carry += s.perFrame * dt;
+    for (; s.carry >= 1; s.carry--) paper(rand(0, W), -20, rand(-1, 1), rand(1, 4), list[Math.floor(rand(0, list.length))], Math.random() < .2 ? 'ribbon' : 'paper');
+  }
+  spawners = spawners.filter(s => s.until > now);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const glow = document.documentElement.dataset.theme === 'dark' ? 'lighter' : 'source-over';
+  const alive = [];
+  for (const p of parts) {
+    p.life += dt;
+    if (p.life > p.max || p.y > H + 60) continue;
+    alive.push(p);
+    const fade = Math.min(1, (p.max - p.life) / 30);
+
+    if (p.kind === 'flash') {
+      const t = p.life / p.max;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = glow;
+      const r = 10 + t * 80;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, p.color);
+      g.addColorStop(1, 'transparent');
+      ctx.globalAlpha = (1 - t) ** 2 * .45; // weicher Lichtschein statt Scheibe
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    if (p.kind === 'spark') {
+      p.px = p.x;
+      p.py = p.y;
+      p.vx *= .955 ** dt;
+      p.vy = p.vy * .955 ** dt + .07 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = glow;
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.px - p.vx * 2.5, p.py - p.vy * 2.5);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      continue;
+    }
+
+    // Papier: Luftwiderstand, Endgeschwindigkeit, Pendeln und 3D-Drehung
+    p.vx *= .965 ** dt;
+    p.vy = Math.min(p.vy * .965 ** dt + .22 * dt, 4.5);
+    p.wob += p.wobV * dt;
+    p.flip += p.flipV * dt;
+    p.rot += p.rotV * dt;
+    p.x += (p.vx + Math.sin(p.wob) * 1.2) * dt;
+    p.y += p.vy * dt;
+    const c = Math.cos(p.rot);
+    const s = Math.sin(p.rot);
+    const tilt = Math.cos(p.flip);
+    ctx.setTransform(dpr * c, dpr * s, -dpr * s * tilt, dpr * c * tilt, dpr * p.x, dpr * p.y);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = fade * (tilt > 0 ? 1 : .7); // Rückseite etwas dunkler
+    ctx.fillStyle = p.color;
+    ctx.strokeStyle = p.color;
+    if (p.kind === 'dot') {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size * .38, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'ribbon') {
+      const L = p.size * 2.6;
+      const amp = Math.sin(p.wob * 2) * 3;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-L / 2, 0);
+      ctx.bezierCurveTo(-L / 6, amp * 2, L / 6, -amp * 2, L / 2, 0);
+      ctx.stroke();
+    } else {
+      ctx.fillRect(-p.size / 2, -p.size * .3, p.size, p.size * .6);
+    }
+  }
+  parts = alive;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  if (parts.length || spawners.length) requestAnimationFrame(frame);
+  else {
+    ctx.clearRect(0, 0, W, H);
+    running = false;
+  }
+}
+
+/* ---------- Etappen feiern ---------- */
+
+const euro0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const BIG_POWER = { 250: 1, 500: 1.35, 750: 1.7 };
+
+function milestoneName(m) {
+  if (m.tier === 'abo') return 'Claude-Abo';
+  if (m.tier === 'ultra') return `Ultra-Win bei ${euro0.format(m.at)}`;
+  if (m.tier === 'big') return `Big Win bei ${euro0.format(m.at)}`;
+  return `Etappe ${euro0.format(m.at)}`;
 }
 
 let toastTimer;
@@ -171,41 +303,168 @@ function toast(title, sub, big) {
   $('toast-title').textContent = title;
   $('toast-sub').textContent = sub;
   t.classList.toggle('big', big);
-  t.classList.remove('show');
-  void t.offsetWidth;
-  t.classList.add('show');
+  restart(t, 'show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), big ? 4200 : 3000);
+  toastTimer = setTimeout(() => t.classList.remove('show'), big ? 4500 : 3200);
 }
 
-function restart(el, cls) {
-  el.classList.remove(cls);
-  void el.offsetWidth;
-  el.classList.add(cls);
+function center(el) {
+  const r = el.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
 }
 
-function celebrate(goal, monthEur) {
-  const big = goal === 300;
-  toast(`Ziel ${goal} € erreicht`, `${$('month-title').textContent} · ${eur.format(monthEur)}`, big);
+function celebrate(m, monthEur) {
+  const title = $('month-title').textContent;
+  const next = nextMilestone(monthEur);
+  if (m.tier === 'ultra') return showUltra(monthEur);
+
+  if (m.tier === 'abo') toast('Claude-Abo verdient', `${eur.format(ABO)} · ${title}`, false);
+  else if (m.tier === 'step') toast(`Etappe ${euro0.format(m.at)} erreicht`, `Als Nächstes: ${milestoneName(next)}`, false);
+  else toast(`Big Win · ${euro0.format(m.at)}`, `${title} · als Nächstes ${milestoneName(next)}`, true);
   if (calm()) return;
-  restart($('g' + goal), 'hit');
-  const bar = $('b' + goal).getBoundingClientRect();
-  confetti(bar.right - 8, bar.top, big ? 140 : 60, { power: big ? 1.15 : .9 });
-  if (big) {
-    restart($('burst'), 'go');
-    const y = innerHeight * .9;
-    confetti(0, y, 70, { angle: -Math.PI / 3, spread: .7, power: 1.5 });
-    confetti(innerWidth, y, 70, { angle: -Math.PI * 2 / 3, spread: .7, power: 1.5 });
+
+  restart(document.querySelector('.total'), 'pop');
+  const mark = $('ladder-marks').querySelector(`[data-at="${m.at}"]`);
+  if (mark) restart(mark, 'pulse');
+
+  if (m.tier === 'abo' || m.tier === 'step') {
+    const goal = m.tier === 'abo' ? $('g-abo') : $('g-next');
+    restart(goal, 'hit');
+    const bar = goal.querySelector('.bar').getBoundingClientRect();
+    burst(bar.right - 6, bar.top, m.tier === 'abo' ? 80 : 110, { spread: Math.PI * .8 });
+    return;
+  }
+
+  // Big Win: je höher die Etappe, desto mehr passiert
+  const k = BIG_POWER[m.at] || 1.2;
+  restart($('burst'), 'go');
+  restart($('meter'), 'glow');
+  const [x, y] = center($('total'));
+  burst(x, y, 130 * k, { spread: Math.PI * 1.7, speed: [8, 18] });
+  setTimeout(() => {
+    burst(0, H * .92, 80 * k, { angle: -Math.PI / 3, spread: .7, speed: [14, 24] });
+    burst(W, H * .92, 80 * k, { angle: -Math.PI * 2 / 3, spread: .7, speed: [14, 24] });
+  }, 180);
+  for (let i = 0; i < Math.round(2 * k); i++) {
+    setTimeout(() => firework(rand(.2, .8) * W, rand(.12, .4) * H, 56), 350 + i * 380);
   }
 }
 
-function checkGoals(monthEur, delay) {
-  const due = goalsToCelebrate(celebrated, month, monthEur, GOALS);
+function showUltra(monthEur) {
+  const o = $('ultra');
+  $('ultra-sub').textContent = `${$('month-title').textContent} · ${eur.format(monthEur)} eingenommen`;
+  o.hidden = false;
+  o.classList.remove('out');
+  $('ultra-amount').dataset.value = 0;
+  countTo($('ultra-amount'), 1000, v => Math.round(v).toLocaleString('de-DE'), 1800);
+  $('ultra-close').focus({ preventScroll: true });
+  if (calm()) return;
+  restart($('burst'), 'go');
+  setTimeout(() => {
+    burst(0, innerHeight * .95, 150, { angle: -Math.PI / 3, spread: .8, speed: [16, 27] });
+    burst(innerWidth, innerHeight * .95, 150, { angle: -Math.PI * 2 / 3, spread: .8, speed: [16, 27] });
+  }, 250);
+  [0, 450, 900, 1400, 2000, 2700, 3400].forEach((t, i) => setTimeout(() => {
+    for (let j = 0; j < (i % 2 ? 2 : 3); j++) firework(rand(.12, .88) * innerWidth, rand(.12, .5) * innerHeight, 70);
+  }, t));
+  rain(4200, 5);
+}
+
+function closeUltra() {
+  const o = $('ultra');
+  if (o.hidden) return;
+  o.classList.add('out');
+  setTimeout(() => { o.hidden = true; o.classList.remove('out'); }, 350);
+}
+
+function checkMilestones(monthEur, delay) {
+  const due = milestonesToCelebrate(celebrated, month, monthEur);
   if (!due.length) return;
-  celebrated.push(...due.map(g => `${month}:${g}`));
+  celebrated.push(...due.map(m => `${month}:${m.at}`));
   saveCelebrated();
-  // Erreicht man beide Ziele auf einmal, gibt es die große Feier.
-  setTimeout(() => celebrate(Math.max(...due), monthEur), calm() ? 0 : delay);
+  const m = strongest(due);
+  setTimeout(() => celebrate(m, monthEur), calm() ? 0 : delay);
+}
+
+/* ---------- Balken und Skala ---------- */
+
+function setBar(bar, p) {
+  bar.style.setProperty('--p', p);
+  bar.classList.toggle('zero', p === 0);
+  bar.setAttribute('aria-valuenow', Math.round(p));
+}
+
+function buildLadder() {
+  const marks = $('ladder-marks');
+  const labels = $('ladder-labels');
+  for (const m of milestones(0)) {
+    const dot = document.createElement('span');
+    dot.className = `mark tier-${m.tier}`; // eigener Präfix, damit .ultra (Overlay) nicht greift
+    dot.dataset.at = m.at;
+    dot.style.setProperty('--x', `${m.at / ULTRA * 100}%`);
+    marks.append(dot);
+    if (m.tier === 'big' || m.tier === 'ultra') {
+      const label = document.createElement('span');
+      label.dataset.at = m.at;
+      label.textContent = m.tier === 'ultra' ? euro0.format(m.at) : m.at;
+      label.style.setProperty('--x', `${m.at / ULTRA * 100}%`);
+      labels.append(label);
+    }
+  }
+}
+
+let nextTimer;
+let firstPaint = true;
+function renderMilestones(monthEur, grow) {
+  if (firstPaint) {
+    void document.body.offsetWidth; // Startwert 0 festhalten, damit sich die Balken beim Laden sichtbar füllen
+    firstPaint = false;
+  }
+  // Balken 1: Claude-Abo
+  const aboDone = monthEur >= ABO;
+  const wasDone = $('g-abo').classList.contains('done');
+  setBar($('b-abo'), progress(monthEur, ABO));
+  $('g-abo').classList.toggle('done', aboDone);
+  const rest = $('r-abo');
+  if (aboDone) {
+    rest.dataset.value = 0;
+    if (!wasDone) rest.innerHTML = CHECK + 'Verdient'; // statischer Text
+  } else {
+    if (wasDone || !rest.firstChild) rest.textContent = '';
+    countTo(rest, ABO - monthEur, v => `noch ${eur.format(v)}`);
+  }
+
+  // Balken 2: nächste Etappe. Wird eine Etappe erreicht, läuft der Balken voll und startet neu.
+  const next = nextMilestone(monthEur);
+  const start = segmentStart(monthEur);
+  const p = Math.min(100, (monthEur - start) / (next.at - start) * 100);
+  const bar = $('b-next');
+  const lastStart = bar.dataset.start === undefined ? start : Number(bar.dataset.start);
+  bar.dataset.start = start;
+  const show = () => {
+    $('n-next').textContent = milestoneName(next);
+    countTo($('r-next'), next.at - monthEur, v => `noch ${eur.format(v)}`);
+  };
+  clearTimeout(nextTimer);
+  if (grow && start > lastStart && !calm()) {
+    setBar(bar, 100);
+    nextTimer = setTimeout(() => {
+      bar.classList.add('reset');
+      setBar(bar, 0);
+      void bar.offsetWidth;
+      bar.classList.remove('reset');
+      setBar(bar, p);
+      show();
+    }, 950);
+  } else {
+    setBar(bar, p);
+    show();
+  }
+
+  // Skala bis 1000 €
+  $('ladder-fill').style.setProperty('--p', Math.min(100, monthEur / ULTRA * 100));
+  for (const el of document.querySelectorAll('#ladder [data-at]')) el.classList.toggle('on', monthEur >= Number(el.dataset.at));
+  $('r-ladder').textContent = monthEur >= ULTRA ? 'Ultra-Win erreicht' : `${amount.format(monthEur)} / ${euro0.format(ULTRA)}`;
 }
 
 /* ---------- Anzeige ---------- */
@@ -240,7 +499,7 @@ function entryRow(e) {
   return li;
 }
 
-function render({ rows = 'none', celebrateDelay = 900 } = {}) {
+function render({ rows = 'none', grow = false, celebrateDelay = 900 } = {}) {
   const [y, m] = month.split('-').map(Number);
   $('month-title').textContent = new Date(y, m - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   $('rate-summary').textContent = `1 $ = ${num.format(state.rate)} €`;
@@ -255,25 +514,7 @@ function render({ rows = 'none', celebrateDelay = 900 } = {}) {
     ? `${usd.format(monthUsd)} · ${num.format(monthHours)} Std. · ${count(monthEntries.length)}`
     : 'Noch nichts in diesem Monat';
 
-  for (const goal of GOALS) {
-    const p = progress(monthEur, goal);
-    const bar = $('b' + goal);
-    getComputedStyle(bar.querySelector('.fill')).transform; // Startwert festhalten, damit der Balken sich sichtbar füllt
-    bar.style.setProperty('--p', p);
-    bar.classList.toggle('zero', p === 0);
-    bar.setAttribute('aria-valuenow', Math.round(p));
-    const done = monthEur >= goal;
-    const wasDone = $('g' + goal).classList.contains('done');
-    $('g' + goal).classList.toggle('done', done);
-    const rest = $('r' + goal);
-    if (done) {
-      rest.dataset.value = 0;
-      if (!wasDone) rest.innerHTML = CHECK + 'Ziel erreicht'; // statischer Text
-    } else {
-      if (wasDone || !rest.firstChild) rest.textContent = '';
-      countTo(rest, goal - monthEur, v => `noch ${eur.format(v)}`);
-    }
-  }
+  renderMilestones(monthEur, grow);
 
   const sorted = [...monthEntries].sort((a, b) => b.date.localeCompare(a.date));
   renderRows($('list'), sorted.map(entryRow), rows);
@@ -296,7 +537,7 @@ function render({ rows = 'none', celebrateDelay = 900 } = {}) {
   $('stats-table').hidden = stats.length === 0;
   $('platforms').replaceChildren(...stats.map(s => Object.assign(document.createElement('option'), { value: s.name })));
 
-  checkGoals(monthEur, celebrateDelay);
+  checkMilestones(monthEur, celebrateDelay);
 }
 
 function removeEntry(e, li) {
@@ -330,6 +571,8 @@ function closeSheet() {
 }
 
 $('open-sheet').onclick = openSheet;
+$('ultra-close').onclick = closeUltra;
+$('ultra').addEventListener('click', ev => { if (ev.target === $('ultra')) closeUltra(); });
 $('close-sheet').onclick = closeSheet;
 $('backdrop').onclick = closeSheet;
 
@@ -356,7 +599,7 @@ $('entry-form').addEventListener('submit', ev => {
   $('usd').value = '';
   if (isSheet()) closeSheet();
   else $('hours').focus();
-  render({ rows: 'flip', celebrateDelay: 500 });
+  render({ rows: 'flip', grow: true, celebrateDelay: 700 });
 });
 
 $('rate').addEventListener('change', () => {
@@ -387,6 +630,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Escape') return;
+  closeUltra();
   if ($('settings').open) {
     $('settings').open = false;
     $('settings').querySelector('summary').focus();
@@ -443,6 +687,7 @@ for (const radio of document.querySelectorAll('input[name="theme"]')) {
 
 /* ---------- Start ---------- */
 
+buildLadder();
 load();
 $('rate').value = state.rate;
 $('date').value = todayLocal();

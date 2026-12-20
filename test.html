@@ -75,12 +75,23 @@ check('Export/Import: Rundlauf ohne Verlust', JSON.stringify(roundTrip) === JSON
 check('Export: leere Liste bleibt importierbar', parseBackup(exportJson({ rate: 1, entries: [] })).entries.length === 0);
 check('Export: nur Kurs und Einträge', Object.keys(JSON.parse(exportJson({ ...original, extra: 1 }))).join() === 'rate,entries');
 
-// Feiern pro Ziel und Monat nur einmal
-check('Feiern: 25 € → nur Ziel 20', goalsToCelebrate([], '2026-12', 25, [20, 300]).join() === '20');
-check('Feiern: 300 € → beide Ziele', goalsToCelebrate([], '2026-12', 300, [20, 300]).join() === '20,300');
-check('Feiern: schon gefeiert → nichts', goalsToCelebrate(['2026-12:20'], '2026-12', 25, [20, 300]).length === 0);
-check('Feiern: neuer Monat → wieder', goalsToCelebrate(['2026-12:20'], '2027-01', 25, [20, 300]).join() === '20');
-check('Feiern: unter dem Ziel → nichts', goalsToCelebrate([], '2026-12', 19.99, [20, 300]).length === 0);
+// Etappen
+const ats = milestones(0).map(m => m.at).join();
+check('Etappen bis 1000 in richtiger Reihenfolge', ats === '21.42,100,200,250,300,400,500,600,700,750,800,900,1000');
+check('Stufen: Abo, Step, Big, Ultra', tierOf(21.42) === 'abo' && tierOf(200) === 'step' && tierOf(500) === 'big' && tierOf(1000) === 'ultra');
+check('Nach 1000 geht es in 100er-Schritten weiter', nextMilestone(1000).at === 1100 && nextMilestone(1000).tier === 'step');
+check('Nächste Etappe ab 0 ist das Abo', nextMilestone(0).at === 21.42);
+check('Genau auf der Etappe zählt sie als erreicht', nextMilestone(21.42).at === 100 && segmentStart(21.42) === 21.42);
+check('Kurz davor noch nicht', nextMilestone(249.99).at === 250 && segmentStart(249.99) === 200);
+check('Abschnitt beginnt bei 0 vor dem Abo', segmentStart(10) === 0);
+check('Feiern: 305 € → Abo bis 300', milestonesToCelebrate([], '2026-12', 305).map(m => m.at).join() === '21.42,100,200,250,300');
+check('Feiern: schon gefeiert → nichts', milestonesToCelebrate(['2026-12:21.42'], '2026-12', 50).length === 0);
+check('Feiern: neuer Monat → wieder', milestonesToCelebrate(['2026-12:21.42'], '2027-01', 50).length === 1);
+check('Feiern: unter dem Abo → nichts', milestonesToCelebrate([], '2026-12', 21.41).length === 0);
+check('Stärkste Etappe: Big schlägt höheren Step', strongest(milestonesToCelebrate([], '2026-12', 620)).at === 500);
+check('Stärkste Etappe: Ultra gewinnt', strongest(milestonesToCelebrate([], '2026-12', 1234)).tier === 'ultra');
+check('Stärkste Etappe: gleiche Stufe → höhere', strongest(milestonesToCelebrate(['2026-12:21.42', '2026-12:100', '2026-12:200', '2026-12:250'], '2026-12', 420)).at === 400);
+check('Rundung: 23,28 $ × 0,92 erreicht das Abo', toEur(23.28, 0.92) >= ABO);
 
 document.getElementById('out').textContent = fails.length
   ? `${fails.length} von ${count} fehlgeschlagen:\n- ` + fails.join('\n- ')

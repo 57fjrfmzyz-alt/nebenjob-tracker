@@ -66,7 +66,43 @@ function exportJson(state) {
   return JSON.stringify({ rate: state.rate, entries: state.entries }, null, 2);
 }
 
-// Jedes Ziel wird pro Monat nur einmal gefeiert. celebrated enthält Schlüssel wie "2026-12:20".
-function goalsToCelebrate(celebrated, month, eur, goals) {
-  return goals.filter(g => eur >= g && !celebrated.includes(`${month}:${g}`));
+// Etappen: Claude-Abo, alle 100 €, Big Wins bei 250/500/750 €, Ultra-Win bei 1000 €.
+const ABO = 21.42; // Claude Pro: 18 € + 19 % MwSt.
+const BIG = [250, 500, 750];
+const ULTRA = 1000;
+const TIER_RANK = { abo: 1, step: 2, big: 3, ultra: 4 };
+
+function tierOf(at) {
+  if (at === ABO) return 'abo';
+  if (at === ULTRA) return 'ultra';
+  return BIG.includes(at) ? 'big' : 'step';
+}
+
+// Alle Etappen aufsteigend, mindestens bis 1000 € und immer eine über `eur` hinaus.
+function milestones(eur = 0) {
+  const top = Math.max(ULTRA, (Math.floor(eur / 100) + 1) * 100);
+  const ats = [ABO, 250, 750];
+  for (let at = 100; at <= top; at += 100) ats.push(at);
+  return ats.sort((a, b) => a - b).map(at => ({ at, tier: tierOf(at) }));
+}
+
+function nextMilestone(eur) {
+  return milestones(eur).find(m => m.at > eur);
+}
+
+// Untergrenze des laufenden Abschnitts: letzte erreichte Etappe oder 0.
+function segmentStart(eur) {
+  const reached = milestones(eur).filter(m => m.at <= eur);
+  return reached.length ? reached[reached.length - 1].at : 0;
+}
+
+// Jede Etappe wird pro Monat nur einmal gefeiert. celebrated enthält Schlüssel wie "2026-12:250".
+function milestonesToCelebrate(celebrated, month, eur) {
+  return milestones(eur).filter(m => m.at <= eur && !celebrated.includes(`${month}:${m.at}`));
+}
+
+// Werden mehrere Etappen auf einmal erreicht, zählt die stärkste (bei Gleichstand die höchste).
+function strongest(list) {
+  return list.reduce((best, m) => (!best || TIER_RANK[m.tier] > TIER_RANK[best.tier]
+    || (TIER_RANK[m.tier] === TIER_RANK[best.tier] && m.at > best.at) ? m : best), null);
 }

@@ -83,28 +83,40 @@ applyTheme(themeChoice);
       <p class="total"><span id="total" data-value="0">0,00</span><span class="unit">€</span></p>
       <p class="caption meta" id="total-meta"></p>
 
-      <div class="goal" id="g20">
+      <div class="goal" id="g-abo">
         <div class="goal-head">
-          <span class="goal-name">Ziel 20 €</span>
-          <span class="rest" id="r20"></span>
+          <span class="goal-name">Claude-Abo · 21,42 €</span>
+          <span class="rest" id="r-abo"></span>
         </div>
-        <div class="bar" id="b20" role="progressbar" aria-label="Fortschritt zum Ziel 20 €" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="bar" id="b-abo" role="progressbar" aria-label="Fortschritt zum Claude-Abo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="bar-clip"><div class="fill"></div></div>
           <div class="tip"></div>
         </div>
         <div class="ticks" aria-hidden="true"></div>
       </div>
 
-      <div class="goal" id="g300">
+      <div class="goal" id="g-next">
         <div class="goal-head">
-          <span class="goal-name">Ziel 300 €</span>
-          <span class="rest" id="r300"></span>
+          <span class="goal-name" id="n-next"></span>
+          <span class="rest" id="r-next"></span>
         </div>
-        <div class="bar" id="b300" role="progressbar" aria-label="Fortschritt zum Ziel 300 €" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="bar" id="b-next" role="progressbar" aria-label="Fortschritt zur nächsten Etappe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="bar-clip"><div class="fill"></div></div>
           <div class="tip"></div>
         </div>
         <div class="ticks" aria-hidden="true"></div>
+      </div>
+
+      <div class="ladder" id="ladder">
+        <div class="goal-head">
+          <span class="goal-name">Weg zum Ultra-Win</span>
+          <span class="rest" id="r-ladder"></span>
+        </div>
+        <div class="ladder-track" aria-hidden="true">
+          <div class="ladder-clip"><div class="ladder-fill" id="ladder-fill"></div></div>
+          <div id="ladder-marks"></div>
+        </div>
+        <div class="ladder-labels" id="ladder-labels" aria-hidden="true"></div>
       </div>
     </section>
 
@@ -155,6 +167,16 @@ applyTheme(themeChoice);
   <div><p class="toast-title" id="toast-title"></p><p class="toast-sub" id="toast-sub"></p></div>
 </div>
 <div class="burst" id="burst" aria-hidden="true"></div>
+
+<div class="ultra" id="ultra" role="dialog" aria-modal="true" aria-labelledby="ultra-title" hidden>
+  <div class="ultra-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="ultra-content">
+    <p class="ultra-kicker" id="ultra-title">Ultra-Win</p>
+    <p class="ultra-amount"><span id="ultra-amount">1.000</span><span class="unit">€</span></p>
+    <p class="ultra-sub" id="ultra-sub"></p>
+    <button type="button" class="primary ultra-close" id="ultra-close">Weiter</button>
+  </div>
+</div>
 
 <script src="calc.js"></script>
 <script src="app.js"></script>
